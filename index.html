@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packet Patrol</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081322;color:#eef7ff;font:16px system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center;align-items:center}main{width:min(100%,540px);padding:12px}canvas{display:block;width:100%;height:auto;max-height:calc(100svh - 122px);object-fit:contain;background:#0b1729;border:1px solid #29485a;border-radius:18px;touch-action:manipulation}nav{display:flex;gap:10px;margin-top:10px}button{flex:1;min-height:48px;border:1px solid #5498b0;border-radius:10px;color:#ecf7fb;background:#143147;font:700 16px system-ui;cursor:pointer;touch-action:manipulation}button:hover{background:#20506a}button:focus-visible{outline:3px solid #ffd38d;outline-offset:3px}button[hidden]{display:none}.hint{margin:7px 0 0;text-align:center;color:#a1bbcf;font-size:12px}
+</style>
+</head><body><main aria-label="Packet Patrol game">
+<canvas id="board" width="480" height="640" aria-label="Three-lane packet-catching arena"></canvas>
+<nav><button id="left" hidden aria-label="Move left">← Left</button><button id="play">Play</button><button id="right" hidden aria-label="Move right">Right →</button><button id="credits">Credits</button></nav>
+<p id="hint" class="hint" aria-live="polite">Arrow keys or A/D · tap a lane or use buttons</p>
+</main>
+<script id="game-core">
+(function(root){
+const W=480,H=640, laneX=i=>90+i*150, HIT=510;
+const config={speed:145,interval:.8,lives:3,target:12,limit:40};
+function fresh(){return {mode:"title",lane:1,score:0,lives:config.lives,packets:[],clock:0,spawn:0,number:0,random:43,feedback:"",flash:0,result:""}}
+function start(s){Object.assign(s,fresh(),{mode:"play"});return s}
+function move(s,d){if(s.mode==="play")s.lane=Math.max(0,Math.min(2,s.lane+d))}
+function choose(s,l){if(s.mode==="play")s.lane=Math.max(0,Math.min(2,l))}
+function key(s,k,repeat){if(repeat)return;if(k==="ArrowLeft"||k==="a"||k==="A")move(s,-1);if(k==="ArrowRight"||k==="d"||k==="D")move(s,1)}
+function packetSymbol(safe){return safe?"+":"!"}
+function nextLane(s){s.random=(s.random*9301+49297)%233280;return Math.floor(s.random/233280*3)}
+function step(s,dt){if(s.mode!=="play")return;
+ dt=Math.max(0,Math.min(.08,dt));s.clock+=dt;s.flash=Math.max(0,s.flash-dt);
+ s.spawn+=dt;const interval=Math.max(.43,config.interval-s.score*.025);
+ if(s.spawn>=interval){s.spawn-=interval;s.number++;s.packets.push({lane:nextLane(s),y:112,safe:s.number%3!==0})}
+ const speed=config.speed+s.score*9;
+ for(const p of s.packets){p.y+=speed*dt;if(p.y>=HIT&&!p.done){p.done=true;if(s.lane===p.lane){if(p.safe){s.score++;s.feedback="+1 SAFE PACKET"}else{s.lives--;s.feedback="HAZARD! −1 LIFE"}s.flash=1}}}
+ s.packets=s.packets.filter(p=>p.y<568);
+ if(s.score>=config.target){s.mode="over";s.result="MISSION COMPLETE"}
+ else if(s.lives<=0){s.mode="over";s.result="GAME OVER"}
+ else if(s.clock>=config.limit){s.mode="over";s.result="TIME IS UP"}
+}
+function text(c,str,x,y,size=20,color="#eef7ff",weight="600",align="center"){c.font=weight+" "+size+"px sans-serif";c.fillStyle=color;c.textAlign=align;c.textBaseline="middle";c.fillText(str,x,y)}
+function rect(c,x,y,w,h,rad,fill,stroke){c.beginPath();c.roundRect(x,y,w,h,rad);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke()}}
+function render(c,s){
+ c.clearRect(0,0,W,H);c.fillStyle="#0b1729";c.fillRect(0,0,W,H);
+ for(let x=15;x<W;x+=30){for(let y=15;y<H;y+=30){c.fillStyle="#172b3b";c.fillRect(x,y,1.5,1.5)}}
+ text(c,"PACKET PATROL",240,27,19,"#b3e6ef","800");
+ if(s.mode==="title"||s.mode==="credits"){
+ text(c,s.mode==="title"?"PACKET":"CREDITS",240,170,49,"#eaf9ff","800");if(s.mode==="title"){text(c,"PATROL",240,225,49,"#51e1e0","800");text(c,"Catch safe blue + packets.",240,330,21);text(c,"Avoid orange ! hazards.",240,362,21);text(c,"Collect 12  •  3 lives  •  40 sec",240,416,18,"#b4c5d3");text(c,"Press Play to start",240,510,21,"#51e1e0","800")}else{text(c,"Made with AI: ChatGPT",240,260,22);text(c,"Student: Abdullah Awaji",240,314,18);text(c,"AI built the game code and art.",240,348,16,"#b4c5d3");text(c,"No outside assets or music.",240,382,16,"#b4c5d3")}
+ return;
+ }
+ text(c,"SCORE",31,66,11,"#a1bbcf","700","left");text(c,s.score+" / "+config.target,31,87,24,"#51e1e0","800","left");
+ text(c,"TIME LEFT",240,66,11,"#a1bbcf","700");text(c,Math.max(0,Math.ceil(config.limit-s.clock))+"s",240,87,24,"#d8e5ef","800");
+ text(c,"LIVES",449,66,11,"#a1bbcf","700","right");text(c,"● ".repeat(Math.max(0,s.lives)).trim(),449,87,19,"#ffb47b","700","right");
+ for(let i=0;i<3;i++){rect(c,laneX(i)-67,110,134,450,13,i===s.lane?"#143247":"#102339","#2d4559");text(c,["LEFT","CENTER","RIGHT"][i],laneX(i),585,12,"#a1bbcf","700")}
+ c.strokeStyle="#7aabc4";c.setLineDash([7,7]);c.beginPath();c.moveTo(23,HIT);c.lineTo(457,HIT);c.stroke();c.setLineDash([]);
+ for(const p of s.packets){if(p.done)continue;rect(c,laneX(p.lane)-25,p.y-20,50,40,p.safe?10:3,p.safe?"#36c9f3":"#ff9d55");text(c,packetSymbol(p.safe),laneX(p.lane),p.y,25,"#0b1729","800");}
+ const x=laneX(s.lane);rect(c,x-40,HIT-18,80,36,10,"#e8f6ff","#36c9f3");text(c,"SHIELD",x,HIT,12,"#0b1729","800");
+ if(s.flash>0)text(c,s.feedback,240,615,17,s.feedback.startsWith("+")?"#51e1e0":"#ffb47b","800");else text(c,"Catch +  •  Avoid !",240,615,15,"#a1bbcf");
+ if(s.mode==="over"){c.fillStyle="#071321e8";c.fillRect(0,112,W,452);text(c,s.result,240,250,31,"#51e1e0","800");text(c,"Score: "+s.score,240,310,23);text(c,"Press Restart to play again",240,373,19,"#b4c5d3")}
+}
+const api={fresh,start,move,choose,key,step,render,packetSymbol,config,W,H};if(typeof module!=="undefined")module.exports=api;else root.Game=api;
+})(globalThis);
+</script>
+<script>
+const s=Game.fresh(),board=document.getElementById("board"),ctx=board.getContext("2d"),p=document.getElementById("play"),l=document.getElementById("left"),r=document.getElementById("right"),cr=document.getElementById("credits"),hint=document.getElementById("hint");
+function sync(){l.hidden=r.hidden=s.mode!=="play";p.hidden=s.mode==="play";p.textContent=s.mode==="over"?"Restart":s.mode==="credits"?"Back to title":"Play";cr.hidden=s.mode==="play";hint.textContent=s.mode==="play"?"← → or A/D · tap a lane":"Arrow keys or A/D · tap a lane or use buttons";}
+p.onclick=()=>{if(s.mode==="credits")s.mode="title";else Game.start(s);sync()};cr.onclick=()=>{s.mode=s.mode==="credits"?"title":"credits";sync()};l.onclick=()=>Game.move(s,-1);r.onclick=()=>Game.move(s,1);
+board.addEventListener("pointerdown",e=>{const rect=board.getBoundingClientRect();Game.choose(s,Math.floor((e.clientX-rect.left)/rect.width*3))});
+window.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","a","A","d","D"].includes(e.key)){e.preventDefault();Game.key(s,e.key,e.repeat)}});
+let last=performance.now();function loop(now){const prev=s.mode;Game.step(s,(now-last)/1000);last=now;if(s.mode!==prev)sync();Game.render(ctx,s);requestAnimationFrame(loop)}sync();requestAnimationFrame(loop);
+</script></body></html>
